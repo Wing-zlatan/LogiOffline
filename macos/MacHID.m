@@ -99,8 +99,8 @@ static int session(NSArray *devices,int (^op)(LOWire *)){
         rc=op(&wire);
     }
     for(int i=0;i<opened;i++){
+        IOHIDDeviceRegisterInputReportCallback(handles[i],ch.buffers[i],sizeof ch.buffers[i],NULL,&ch);
         IOHIDDeviceUnscheduleFromRunLoop(handles[i],loop,kCFRunLoopDefaultMode);
-        IOHIDDeviceRegisterInputReportCallback(handles[i],NULL,0,NULL,NULL);
         IOHIDDeviceClose(handles[i],kIOHIDOptionsTypeNone);
     }
     return rc;
