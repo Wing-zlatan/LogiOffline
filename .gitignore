@@ -1,0 +1,9 @@
+/.build/
+/bin/
+/obj/
+*.exe
+*.pdb
+*.log
+local.settings.json
+.vs/
+Thumbs.db

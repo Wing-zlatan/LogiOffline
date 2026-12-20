@@ -1,0 +1,3 @@
+# Preserve the exact bytes embedded in the release executable.
+src/Main.xaml -text whitespace=cr-at-eol
+src/App.manifest -text whitespace=cr-at-eol
