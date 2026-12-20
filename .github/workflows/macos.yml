@@ -1,0 +1,24 @@
+name: macOS
+on:
+  push:
+    branches: [V0.4.0/01-macos]
+    paths:
+      - 'macos/**'
+      - '.github/workflows/macos.yml'
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile and run the read-only USB check
+        working-directory: macos
+        run: |
+          xcrun clang -fobjc-arc -Wall -Wextra -Werror -mmacosx-version-min=12.0 \
+            HIDPP.c MacHID.m check.m -framework IOKit -framework Foundation -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
