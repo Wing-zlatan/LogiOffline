@@ -208,20 +208,28 @@ namespace LogiOffline
                 throw new IOException("接收器或配对关系已变化，请刷新后重新选择。");
             return r;
         }
-        internal static int SetDpi(Receiver r, WirelessDevice d,int target) {
+        internal static int SetDpi(Receiver r,WirelessDevice d,int target,out int previous) {
             if(!r.Devices.Contains(d) || !d.Mouse || d.Dpi==null || Array.IndexOf(d.Dpi.Values,target)<0)
                 throw new ArgumentOutOfRangeException(nameof(target),"请选择设备支持的 DPI。");
             using(var io=new Protocol(r.Port)) {
                 Recheck(io,r);
-                var fresh=DpiOptions.Query(io,d.Slot);
-                if(fresh==null || Array.IndexOf(fresh.Values,target)<0)
-                    throw new IOException("鼠标不再支持这个 DPI，请刷新。");
-                if(fresh.Current!=target) io.Feature(d.Slot,fresh.Feature,3,0,(byte)(target>>8),(byte)target);
-                Thread.Sleep(130);
-                int actual=DpiOptions.ReadCurrent(io,d.Slot,fresh.Feature);
-                if(actual!=target) throw new IOException("回读为 "+actual+" DPI。请检查 G HUB 或板载配置，再重新应用。");
-                return actual;
+                return SetSensor(io,d.Slot,target,out previous);
             }
+        }
+        internal static int SetSensor(Protocol io,int slot,int target,out int previous) {
+            var fresh=DpiOptions.Query(io,slot);
+            if(fresh==null || Array.IndexOf(fresh.Values,target)<0)
+                throw new IOException("鼠标不再支持这个 DPI，请刷新。");
+            if(fresh.Current==target) return previous=target;
+            if(Array.IndexOf(fresh.Values,fresh.Current)<0)
+                throw new IOException("无法确认可还原的 DPI，已取消本次调整。");
+            // 在发送调速命令前记下实际读数，回读失败时仍可尝试恢复。
+            previous=fresh.Current;
+            io.Feature(slot,fresh.Feature,3,0,(byte)(target>>8),(byte)target);
+            Thread.Sleep(130);
+            int actual=DpiOptions.ReadCurrent(io,slot,fresh.Feature);
+            if(actual!=target) throw new IOException("回读为 "+actual+" DPI。请检查 G HUB 或板载配置，再重新应用。");
+            return actual;
         }
     }
 }

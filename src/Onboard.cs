@@ -157,24 +157,40 @@ namespace LogiOffline
         }
 
         // 已保存档位可直接切换当前索引，既不修改上电默认档，也不重写扇区。
-        internal static int Switch(Receiver receiver,WirelessDevice device,OnboardProfile profile,int index) {
+        internal static int Switch(Receiver receiver,WirelessDevice device,OnboardProfile profile,int index,
+                                   out int previous,out int previousIndex) {
+            previousIndex=-1;
             var board=device.Board;
             if(!receiver.Devices.Contains(device) || board==null || !board.Profiles.Contains(profile) ||
                 index<0 || index>=OnboardProfile.StageCount)
                 throw new ArgumentException("请选择当前鼠标的档位。");
             int slot=device.Slot,goal=profile.Levels[index];
-            if(board.Mode!=1 || board.Active!=profile.Sector) return Devices.SetDpi(receiver,device,goal);
+            if(board.Mode!=1 || board.Active!=profile.Sector) return Devices.SetDpi(receiver,device,goal,out previous);
             using(var io=new Protocol(receiver.Port)) {
                 Devices.Recheck(io,receiver);
                 int f=io.Find(slot,0x8100),sensor=io.Find(slot,0x2201);
                 if(f==0 || sensor==0 || io.Feature(slot,f,2)[0]!=1 || BigEndian(io.Feature(slot,f,4),0)!=profile.Sector)
                     throw new IOException("鼠标模式或当前配置已改变，请刷新。");
                 ConfirmArea(io,slot,f,profile.Sector,profile.Original);
-                io.MemoryRequest(slot,f,12,(byte)index);
-                Thread.Sleep(100);
+                int rawIndex=io.Feature(slot,f,11)[0];
+                int before=DpiOptions.ReadCurrent(io,slot,sensor);
+                if(Array.IndexOf(device.Dpi.Values,before)<0)
+                    throw new IOException("无法确认原始 DPI，已取消切换。");
+                previous=before;
+                if(rawIndex<OnboardProfile.StageCount) previousIndex=rawIndex;
+                if(rawIndex!=index) {
+                    io.MemoryRequest(slot,f,12,(byte)index);
+                    Thread.Sleep(100);
+                    if(io.Feature(slot,f,11)[0]!=index)
+                        throw new IOException("鼠标未切换到第 "+(index+1)+" 档，请刷新后重试。");
+                }
+                // 手动调速后，当前档号与传感器数值可能不一致。只在档号核对通过后同步实际 DPI。
                 int actual=DpiOptions.ReadCurrent(io,slot,sensor);
-                if(actual!=goal || io.Feature(slot,f,11)[0]!=index)
-                    throw new IOException("档位没有生效，当前读数为 "+actual+" DPI。");
+                if(actual!=goal) {
+                    actual=Devices.SetSensor(io,slot,goal,out _);
+                    if(io.Feature(slot,f,11)[0]!=index)
+                        throw new IOException("当前为 "+actual+" DPI，但鼠标档号已变化，请刷新。");
+                }
                 return actual;
             }
         }

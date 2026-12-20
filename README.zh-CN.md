@@ -2,26 +2,35 @@
 
 [English](README.md) · **简体中文**
 
-在 Windows 11 x64 上调节罗技鼠标 DPI、设置上电默认档，查看每只 USB 接收器配对的外设。整个工具只有一个 **79 KiB** 的 EXE，通过 Windows USB HID 直接与设备通信，无需 G HUB、账号、网络或常驻服务。
+在 Windows 11 x64 上调节罗技鼠标 DPI、设置上电默认档，查看每只 USB 接收器配对的外设。整个工具只有一个 **97 KiB** 的 EXE，通过 Windows USB HID 直接与设备通信，无需 G HUB、账号、网络或常驻服务。
 
-[**下载 LogiOffline.exe**](https://github.com/Wing-zlatan/LogiOffline/releases/latest/download/LogiOffline.exe) · [版本说明与 SHA-256 校验值](https://github.com/Wing-zlatan/LogiOffline/releases/latest)
+[**下载 LogiOffline.exe**](https://github.com/Wing-zlatan/LogiOffline/releases/latest/download/LogiOffline.exe) · [v0.3.3 版本说明与 SHA-256 校验值](https://github.com/Wing-zlatan/LogiOffline/releases/tag/v0.3.3)
 
-![PRO X Wireless 主界面，显示当前 DPI、五个板载档位和电量](docs/screenshots/dpi.png)
+![PRO X Wireless 当前为 1200 DPI，已选中 800 DPI，等待确认应用](docs/screenshots/dpi.png)
 
-## 快速上手
+## 调整当前 DPI
 
-1. 下载 EXE，直接用普通用户权限打开。程序使用 Windows 11 自带的 .NET Framework，界面为简体中文。当前版本未做代码签名。
-2. 在左侧选择鼠标所属的接收器。如果设备处于休眠状态，先唤醒它，再按 **F5** 刷新。设备能报告电量百分比时，界面会显示本次读数。
-3. 想先试试手感，点击主界面的 DPI 数值即可。想让鼠标下次开机时使用指定的 DPI，点击**编辑档位**。
+1. 下载 EXE，以普通用户权限打开。程序使用 Windows 11 自带的 .NET Framework，界面为简体中文，当前版本未做代码签名。再次打开 EXE 会唤起已有窗口。
+2. 在左侧选择鼠标所属的接收器。如果鼠标正在休眠，先唤醒它，再按 **F5** 刷新。
+3. 点击预设档位，或在 **目标 DPI** 框中直接输入数值。上图中，鼠标仍在使用 **1200 DPI**，选中的 **800 DPI** 正在等待确认。即使鼠标没有独立的 DPI 键，也能在这里切档。
+4. 点击 **确认应用**，开始 **15 秒试用**。按 **Enter** 保留新速度，按 **Esc** 立即还原。若 15 秒内没有确认，或在倒计时期间正常关闭窗口，程序会恢复到应用前从鼠标读取的实际 DPI。
 
-| 目的 | 操作 | 生效范围 |
-| --- | --- | --- |
-| 临时调速 | 点击现有档位，或在**临时 DPI** 中输入数值并按回车 | 仅改变当前传感器分辨率 |
-| 设置上电默认值 | **编辑档位** → 点选默认档的圆钮 → **写入鼠标** | 鼠标的上电默认档 |
-| 修改五个档位 | **编辑档位** → 输入鼠标支持的数值 → **写入鼠标** | 选中的板载配置 |
-| 恢复上次修改前的设置 | **编辑档位** → **恢复上次** → 核对预览 → **写入鼠标** | 仅恢复 DPI 档位和默认档 |
+试用期间请保持鼠标和接收器连接。保留试用值只改变当前灵敏度，上电默认值不变。
+
+<details>
+<summary>查看试用倒计时和还原按钮</summary>
+
+![正在试用 800 DPI，若 15 秒内没有确认将恢复至 1200 DPI](docs/screenshots/trial.png)
+
+</details>
 
 ## 板载配置
+
+| 目的 | 操作 |
+| --- | --- |
+| 设置上电默认值 | **编辑档位** → 点选默认档的圆钮 → **写入鼠标** |
+| 修改五个预设档位 | **编辑档位** → 输入鼠标支持的数值 → **写入鼠标** |
+| 恢复上次的 DPI 档位和默认值 | **编辑档位** → **恢复上次** → 核对预览 → **写入鼠标** |
 
 ![编辑板载档位，第三档已被选为默认档，修改尚未写入](docs/screenshots/onboard.png)
 
@@ -50,7 +59,7 @@
 
 | 接收器 | 外设 | 已实机验证 |
 | --- | --- | --- |
-| LIGHTSPEED `C547` | PRO X Wireless `4093` | 电量、100–25600 DPI 范围与 50 DPI 步长、临时切档、板载档位和默认值写入、回读及恢复原始配置 |
+| LIGHTSPEED `C547` | PRO X Wireless `4093` | 电量、100–25600 DPI 范围与 50 DPI 步长、选择档位、确认应用与还原、板载档位和默认值写入、回读及恢复原始配置 |
 | Unifying 优联 `C52B` | Wireless Mouse `4055`、K540/K545 `4076` | 读取已有配对关系和显示未响应状态 |
 
 其他已识别的接收器型号见 [Hid.cs](src/Hid.cs)。调节 DPI 需要设备提供 HID++ `0x2201` 接口，板载编辑还要求 `0x8100` 提供可识别、可写的配置。当前版本不支持 Logi Bolt、蓝牙和有线直连。

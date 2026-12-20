@@ -2,26 +2,35 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Set the DPI of a Logitech mouse, save its power-on setting, and see which devices belong to each USB receiver. LogiOffline runs on Windows 11 x64 as a single **79 KiB** executable. It uses Windows USB HID directly and needs no G HUB installation, account, network connection, or background service.
+Set the DPI of a Logitech mouse, save its power-on setting, and see which devices belong to each USB receiver. LogiOffline runs on Windows 11 x64 as a single **97 KiB** executable. It uses Windows USB HID directly and needs no G HUB installation, account, network connection, or background service.
 
-[**Download LogiOffline.exe**](https://github.com/Wing-zlatan/LogiOffline/releases/latest/download/LogiOffline.exe) · [Release notes and SHA-256](https://github.com/Wing-zlatan/LogiOffline/releases/latest)
+[**Download LogiOffline.exe**](https://github.com/Wing-zlatan/LogiOffline/releases/latest/download/LogiOffline.exe) · [v0.3.3 release notes and SHA-256](https://github.com/Wing-zlatan/LogiOffline/releases/tag/v0.3.3)
 
-![LogiOffline showing the current DPI, five onboard stages and battery level of a PRO X Wireless mouse](docs/screenshots/dpi.png)
+![PRO X Wireless at 1200 DPI with 800 selected as the target, waiting for confirmation](docs/screenshots/dpi.png)
 
-## Get started
+## Change the current DPI
 
-1. Download the EXE and open it as a standard user. It uses the .NET Framework included with Windows 11. The executable is unsigned. The interface is in Simplified Chinese.
-2. Select the mouse’s receiver on the left. If a device is asleep, wake it and press **F5** to refresh. The battery percentage appears when the device reports it.
-3. Click a numbered DPI button for a temporary change. To keep a setting after power-off, choose **编辑档位** (Edit stages).
+1. Open the EXE as a standard user. The app uses the .NET Framework included with Windows 11. It is unsigned and the interface is in Simplified Chinese. Opening it again brings the existing window to the front.
+2. Select the receiver on the left. If the mouse is asleep, wake it and press **F5** to refresh.
+3. Click a preset or type a value in **目标 DPI** (Target DPI). In the screenshot, the mouse is still at **1200 DPI** and **800 DPI** is ready to try. You can switch stages this way even without a DPI button on the mouse.
+4. Click **确认应用** (Confirm and apply) to start a **15-second trial**. Press **Enter** to keep the new speed or **Esc** to restore the previous one. If you wait 15 seconds or close the window during the trial, LogiOffline restores the DPI it read from the mouse before applying the change.
 
-| What you want to do | Controls | What changes |
-| --- | --- | --- |
-| Try a different speed | Click a saved stage, or type a value under **临时 DPI** and press Enter | Current sensor DPI only |
-| Change the power-on DPI | **编辑档位** → select a radio button → **写入鼠标** | The default stage on the mouse |
-| Edit the five stages | **编辑档位** → enter allowed values → **写入鼠标** | The selected onboard profile |
-| Undo the last onboard edit | **编辑档位** → **恢复上次** → review → **写入鼠标** | DPI stages and default only |
+Keep the mouse and receiver connected throughout the trial. Keeping a trial value leaves the power-on default unchanged.
+
+<details>
+<summary>See the trial countdown and restore controls</summary>
+
+![Trying 800 DPI with 15 seconds to keep it before returning to 1200 DPI](docs/screenshots/trial.png)
+
+</details>
 
 ## Onboard memory
+
+| Goal | Controls |
+| --- | --- |
+| Set the power-on DPI | **编辑档位** (Edit stages) → select the default stage → **写入鼠标** (Write to mouse) |
+| Change the five presets | **编辑档位** → enter supported values → **写入鼠标** |
+| Restore the previous DPI settings | **编辑档位** → **恢复上次** (Restore previous) → review → **写入鼠标** |
 
 ![Editing a five-stage profile with an unsaved change to the default stage](docs/screenshots/onboard.png)
 
@@ -50,7 +59,7 @@ An unresponsive device may still be paired. Wake it before trying to pair again.
 
 | Receiver | Device | Verified on hardware |
 | --- | --- | --- |
-| LIGHTSPEED `C547` | PRO X Wireless `4093` | Battery, 100–25,600 DPI in 50-DPI steps, temporary switching, onboard stage and default writes, readback and restoration of the original profile |
+| LIGHTSPEED `C547` | PRO X Wireless `4093` | Battery, 100–25,600 DPI in 50-DPI steps, preset selection, confirmation and rollback, onboard stage and default writes, readback and restoration of the original profile |
 | Unifying `C52B` | Wireless Mouse `4055`, K540/K545 `4076` | Reading existing bindings and showing unresponsive devices |
 
 Other recognized receiver IDs are listed in [Hid.cs](src/Hid.cs). Adjustable DPI requires HID++ `0x2201`. Onboard editing also requires a recognized, writable `0x8100` profile. Logi Bolt, Bluetooth and direct cable connections are outside this release.

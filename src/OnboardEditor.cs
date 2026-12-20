@@ -38,55 +38,121 @@ namespace LogiOffline
             b.FontSize=14;
             return b;
         }
-        void RenderOnboard(StackPanel section,Receiver r,WirelessDevice d) {
-            var board=d.Board;
-            var p=board.Selected;
-            var key=EditKey(r,d);
+        void RenderDpi(StackPanel section,Receiver r,WirelessDevice d) {
             var body=new StackPanel();
-            section.Children.Add(new Border{Background=Color("Panel"),
-                CornerRadius=new CornerRadius(10),Margin=new Thickness(0,14,0,0),Padding=new Thickness(15,13,15,14),Child=body});
-            if(edits.TryGetValue(key,out var draft)) {
-                DrawEditor(body,r,d,key,draft);
-                return;
-            }
+            section.Children.Add(new Border{Background=Color("Panel"),CornerRadius=new CornerRadius(10),
+                Margin=new Thickness(0,14,0,0),Padding=new Thickness(15,13,15,14),Child=body});
+            DrawDpi(body,r,d);
+        }
+        void DrawDpi(StackPanel body,Receiver r,WirelessDevice d) {
+            body.Children.Clear();
+            var board=d.Board;
+            var p=board?.Selected;
+            var levels=p?.Levels ?? Array.Empty<int>();
+            var dpi=d.Dpi;
             var top=Columns(0,0,-1,0);
             Place(top,Label("当前",14,Muted),0);
-            var current=Label(d.Dpi.Current+" DPI",22,Color("Ink"),true);
+            var current=Label(dpi.Current+" DPI",22,Color("Ink"),true);
             current.Margin=new Thickness(8,0,15,0);
             Place(top,current,1);
-            var levels=p.Levels;
-            string extra=board.Profiles.Count>1 ? "配置 "+p.Number+"  ·  ":"";
-            string initial="默认第 "+(p.DefaultIndex+1)+" 档";
-            if(levels[p.DefaultIndex]!=d.Dpi.Current) initial+="  ·  "+levels[p.DefaultIndex]+" DPI";
-            Place(top,Label(extra+initial,14,Muted),2);
-            var edit=Compact("编辑档位");
-            edit.Click+=(s,e)=>{ edits[key]=new Draft(p); Render(); };
-            Place(top,edit,3);
-            body.Children.Add(top);
+            var choices=new Button[levels.Length];
             var stages=Columns(-1,-1,-1,-1,-1);
-            stages.Margin=new Thickness(-4,11,-4,0);
-            body.Children.Add(stages);
+            if(board!=null) {
+                var key=EditKey(r,d);
+                if(edits.TryGetValue(key,out var draft)) {
+                    DrawEditor(body,r,d,key,draft);
+                    return;
+                }
+                string extra=board.Profiles.Count>1 ? "配置 "+p.Number+"  ·  ":"";
+                Place(top,Label(extra+(board.Mode==1?"上电默认 ":"板载默认 ")+levels[p.DefaultIndex]+" DPI",14,Muted),2);
+                var edit=Compact("编辑档位");
+                edit.Click+=(s,e)=>{ edits[key]=new Draft(p); Render(); };
+                Place(top,edit,3);
+            }
+            body.Children.Add(top);
+            if(levels.Length>0) {
+                stages.Margin=new Thickness(-4,11,-4,0);
+                body.Children.Add(stages);
+            }
+
+            var row=Columns(0,102,-1,0);
+            row.Margin=new Thickness(0,13,0,0);
+            body.Children.Add(row);
+            var caption=Label("目标 DPI",15,Color("Ink"),true);
+            caption.Margin=new Thickness(0,0,11,0);
+            Place(row,caption,0);
+            var input=new TextBox{MaxLength=5,Text=dpi.Current.ToString(),FontSize=17,FontWeight=FontWeights.SemiBold,
+                VerticalContentAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,
+                BorderThickness=new Thickness(0),Foreground=Color("Ink")};
+            AutomationProperties.SetName(input,"输入目标 DPI");
+            var box=new Border{Height=37,BorderBrush=Color("Rule"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),
+                Padding=new Thickness(4,2,4,2),Background=Brushes.White,Child=input};
+            Place(row,box,1);
+            var values=dpi.Values;
+            string range=values.First()+"–"+values.Last()+(dpi.Step>0?"  ·  步长 "+dpi.Step:"");
+            var hint=Label(range,13,Muted);
+            hint.Margin=new Thickness(12,0,6,0);
+            Place(row,hint,2);
+            var apply=ButtonOf("确认应用","Action");
+            apply.Padding=new Thickness(15,7,15,7);
+            apply.ToolTip="应用后可试用 "+TrialSeconds+" 秒，超时自动还原";
+            Place(row,apply,3);
+
+            // 两种输入只编辑同一个目标。实机当前值和板载记录在确认前都保持不变。
+            int target=dpi.Current,selected=board?.CurrentStage ?? -1;
+            void UpdateTarget(int clicked=-1) {
+                bool valid=int.TryParse(input.Text,NumberStyles.None,CultureInfo.InvariantCulture,out target)
+                    && Array.IndexOf(values,target)>=0;
+                selected=clicked>=0 ? clicked : target==dpi.Current ? board?.CurrentStage ?? -1 : Array.IndexOf(levels,target);
+                bool changed=valid && (target!=dpi.Current || (clicked>=0 && clicked!=board.CurrentStage));
+                apply.IsEnabled=changed;
+                for(int i=0;i<choices.Length;i++) {
+                    string style=i!=selected ? "DpiChoice" : changed ? "PendingDpi" : "Action";
+                    choices[i].Style=(Style)Window.FindResource(style);
+                }
+                hint.Text=valid ? range : "可用 "+values.OrderBy(v=>Math.Abs(v-target)).First()+" DPI";
+                hint.Foreground=valid ? Muted : ErrorColor;
+                box.BorderBrush=!valid ? ErrorColor : input.IsKeyboardFocused ? Color("Accent") : Color("Rule");
+            }
             for(int i=0;i<levels.Length;i++){
-                int which=i,goal=levels[i];
-                bool active=i==board.CurrentStage;
-                var stage=ButtonOf(goal.ToString(),active?"Action":"Secondary");
+                int which=i;
+                var stage=choices[i]=ButtonOf(levels[i].ToString(),"DpiChoice");
                 stage.FontSize=17;
-                stage.Padding=new Thickness(3,8,3,8);
+                stage.Padding=new Thickness(2,7,2,7);
                 stage.Margin=new Thickness(4,0,4,0);
-                if(i==p.DefaultIndex && !active) stage.BorderBrush=Color("Accent");
-                var name="第 "+(i+1)+" 档，"+goal+" DPI"+(i==p.DefaultIndex?"，上电默认":"");
-                stage.ToolTip=name+(active?"，当前生效":"。点击临时切换。");
-                AutomationProperties.SetName(stage,"临时切换"+name);
-                stage.Click+=async (s,e)=>{
-                    if(busy || r!=Selected || active) return;
-                    await ChangeAsync("正在切换当前 DPI…",()=>{
-                        int actual=Onboard.Switch(r,d,p,which);
-                        return "当前 "+actual+" DPI，板载默认值未改动。";
-                    });
+                string name="第 "+(i+1)+" 档，"+levels[i]+" DPI"+(i==p.DefaultIndex?"，上电默认":"");
+                stage.ToolTip=name+"，选中后点击确认应用";
+                AutomationProperties.SetName(stage,"选择"+name);
+                stage.Click+=(s,e)=>{
+                    input.Text=levels[which].ToString();
+                    UpdateTarget(which);
                 };
                 Place(stages,stage,i);
             }
-            RenderDpi(section,r,d);
+            input.TextChanged+=(s,e)=>UpdateTarget();
+            input.GotKeyboardFocus+=(s,e)=>{input.SelectAll(); UpdateTarget();};
+            input.LostKeyboardFocus+=(s,e)=>UpdateTarget();
+            UpdateTarget();
+            apply.Click+=async(s,e)=>{
+                if(!apply.IsEnabled || busy || r!=Selected || pairArea.Visibility==Visibility.Visible) return;
+                SetBusy(true);
+                current.Text="应用中…";
+                string error=null;
+                try {
+                    int actual=await TryDpiAsync(r,d,target,selected);
+                    if(board!=null) {
+                        if(actual==target) board.CurrentStage=selected;
+                        else if(actual!=dpi.Current) board.CurrentStage=Array.IndexOf(levels,actual);
+                    }
+                    dpi.Current=actual;
+                } catch(Exception ex) when(ex is IOException || ex is InvalidDataException || ex is TimeoutException ||
+                                           ex is UnauthorizedAccessException || ex is ArgumentException) {
+                    error=ex.Message;
+                } finally { SetBusy(false); }
+                if(error!=null) { await RefreshAsync(error,true); return; }
+                DrawDpi(body,r,d);
+                ShowReceiverStatus(r);
+            };
         }
 
         void DrawEditor(StackPanel body,Receiver r,WirelessDevice d,string key,Draft draft) {

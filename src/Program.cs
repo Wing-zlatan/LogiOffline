@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Windows.Interop;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -18,17 +19,40 @@ using System.Windows.Threading;
 
 [assembly:AssemblyTitle("LogiOffline")]
 [assembly:AssemblyProduct("LogiOffline")]
-[assembly:AssemblyVersion("0.3.1.0")]
-[assembly:AssemblyFileVersion("0.3.1.0")]
+[assembly:AssemblyVersion("0.3.3.0")]
+[assembly:AssemblyFileVersion("0.3.3.0")]
 
 namespace LogiOffline
 {
     internal static class Program
     {
+        internal const string WindowTitle="LogiOffline   ·   罗技外设管理";
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string className,string title);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
+        [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr window);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+
+        static void ActivateExisting() {
+            // 连续启动时，首次启动可能刚取得互斥锁，WPF 还未创建主窗口。
+            const int SW_RESTORE=9;
+            for(int i=0;i<50;i++) {
+                var main=FindWindow(null,WindowTitle);
+                if(main!=IntPtr.Zero && IsWindowVisible(main)) {
+                    if(IsIconic(main)) ShowWindowAsync(main,SW_RESTORE);
+                    var popup=GetLastActivePopup(main);
+                    SetForegroundWindow(IsWindowVisible(popup)?popup:main);
+                    return;
+                }
+                Thread.Sleep(50);
+            }
+        }
+
         [STAThread]
         public static void Main() {
             using(var instance=new Mutex(true,@"Local\LogiOffline.Main",out bool first)){
-                if(!first){MessageBox.Show("外设管理已打开，请切换到原窗口。","LogiOffline");return;}
+                if(!first){ ActivateExisting(); return; }
                 var app=new Application();
                 try {
                     var panel=new PanelView();
@@ -53,6 +77,7 @@ namespace LogiOffline
         Receiver[] receivers=Array.Empty<Receiver>();
         CancellationTokenSource pairing;
         bool busy,closeWhenDone;
+        TaskCompletionSource<bool> dpiDecision;
         Receiver Selected => ports.SelectedIndex>=0 && ports.SelectedIndex<receivers.Length ? receivers[ports.SelectedIndex] : null;
         T Get<T>(string name) where T:class => (T)Window.FindName(name);
         Brush Color(string name) => (Brush)Window.FindResource(name);
@@ -63,6 +88,7 @@ namespace LogiOffline
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml.gz"))
             using(var unzip=new GZipStream(stream,CompressionMode.Decompress))
                 Window=(Window)XamlReader.Load(unzip);
+            Window.Title=Program.WindowTitle;
             Window.MaxHeight=Math.Max(Window.MinHeight,Math.Min(Window.MaxHeight,SystemParameters.WorkArea.Height-30));
             Window.SourceInitialized+=(s,e)=>((HwndSource)PresentationSource.FromVisual(Window)).AddHook(DeviceMessage);
             Window.Closed+=(s,e)=>devicesChanged.Stop();
@@ -97,6 +123,7 @@ namespace LogiOffline
                 }
                 e.Cancel=true;
                 closeWhenDone=true;
+                dpiDecision?.TrySetResult(false);
                 if(pairing!=null) CancelPair();
             };
             ports.SelectionChanged+=(s,e)=>{ if(!busy) Render(); };
@@ -104,7 +131,15 @@ namespace LogiOffline
             add.Click+=(s,e)=>PreviewPair();
             begin.Click+=async (s,e)=>await BeginPairAsync();
             cancel.Click+=(s,e)=>CancelPair();
+            Get<Button>("KeepDpi").Click+=(s,e)=>dpiDecision?.TrySetResult(true);
+            Get<Button>("RevertDpi").Click+=(s,e)=>dpiDecision?.TrySetResult(false);
             Window.PreviewKeyDown+=async(s,e)=>{
+                if(dpiDecision!=null && (e.Key==Key.Escape || e.Key==Key.Enter)) {
+                    e.Handled=true;
+                    // 按住回车应用时，自动重复的按键不能直接确认保留。
+                    if(!e.IsRepeat) dpiDecision.TrySetResult(e.Key==Key.Enter && e.OriginalSource!=Get<Button>("RevertDpi"));
+                    return;
+                }
                 if(e.Key==Key.Escape && pairArea.IsVisible) { e.Handled=true; CancelPair(); }
                 if(e.Key==Key.F5 && !busy && !pairArea.IsVisible) {e.Handled=true;await RefreshAsync();}
             };
@@ -237,6 +272,9 @@ namespace LogiOffline
             if(r.Devices.Count==0 && r.Complete)
                 list.Children.Add(Label("此接收器尚未配对外设。",17,Color("Ink")));
             foreach(var d in r.Devices) RenderDevice(r,d);
+            ShowReceiverStatus(r);
+        }
+        void ShowReceiverStatus(Receiver r) {
             if(!r.Complete){ShowStatus(r.Trouble ?? "未读全配对表，请刷新。",true);return;}
             if(r.PairingsLeft==0){ShowStatus("接收器的剩余配对次数为零。",true);return;}
             if(r.Devices.Any(d=>!d.Online)){ShowStatus(r.CanAdd?"唤醒设备后按 F5 刷新，已有配对仍保留。":"接收器已满，未响应的设备仍占用配对位置。");return;}
@@ -286,10 +324,7 @@ namespace LogiOffline
                 note.Margin=new Thickness(0,14,0,0);
                 section.Children.Add(note);
             }
-            if(d.Dpi!=null && r.Complete) {
-                if(d.Board!=null) RenderOnboard(section,r,d);
-                else RenderDpi(section,r,d);
-            }
+            if(d.Dpi!=null && r.Complete) RenderDpi(section,r,d);
         }
 
         FrameworkElement BatteryMark(WirelessDevice d) {
@@ -310,58 +345,6 @@ namespace LogiOffline
                 field.Text=dpi.Advance(v,e.Key==Key.Up?1:-1).ToString(CultureInfo.InvariantCulture);
                 field.SelectAll();
             };
-        }
-        void RenderDpi(StackPanel group,Receiver r,WirelessDevice d) {
-            var dpi=d.Dpi;
-            var values=dpi.Values;
-            var row=Columns(0,-1,94,0);
-            row.Margin=new Thickness(0,15,0,0);
-            group.Children.Add(row);
-            var caption=Label("临时 DPI",15,Color("Ink"),true);
-            Place(row,caption,0);
-            var field=new TextBox{MaxLength=5,Text=dpi.Current.ToString(),FontSize=17,FontWeight=FontWeights.SemiBold,
-                VerticalContentAlignment=VerticalAlignment.Center,TextAlignment=TextAlignment.Center,BorderThickness=new Thickness(0),Foreground=Color("Ink")};
-            AutomationProperties.SetName(field,"输入鼠标 DPI");
-            StepKeys(field,dpi);
-            var box=new Border{Height=37,BorderBrush=Color("Rule"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(6),
-                Padding=new Thickness(4,2,4,2),Background=Brushes.White,Child=field};
-            Place(row,box,2);
-            var apply=ButtonOf("应用","Action");
-            apply.Padding=new Thickness(17,7,17,7);
-            apply.Margin=new Thickness(10,0,0,0);
-            apply.IsEnabled=false;
-            Place(row,apply,3);
-            var slide=new Slider{Minimum=0,Maximum=values.Length-1,TickFrequency=1,SmallChange=1,LargeChange=1,
-                Value=Math.Max(0,Array.IndexOf(values,dpi.Current)),IsSnapToTickEnabled=true,IsMoveToPointEnabled=true,
-                Margin=new Thickness(16,0,16,0),Style=(Style)Window.FindResource("Resolution")};
-            AutomationProperties.SetName(slide,"选择 DPI 档位");
-            slide.ToolTip=values.First()+"–"+values.Last()+" DPI"+(dpi.Step>0?"，步长 "+dpi.Step:"");
-            Place(row,slide,1);
-            var tip=Label("",14,ErrorColor);
-            tip.Margin=new Thickness(0,6,0,0);
-            tip.Visibility=Visibility.Collapsed;
-            group.Children.Add(tip);
-            bool updating=false;
-            int requested=dpi.Current;
-            field.GotKeyboardFocus+=(s,e)=>{ field.SelectAll(); box.BorderBrush=Color("Accent"); };
-            field.LostKeyboardFocus+=(s,e)=>box.BorderBrush=Color("Rule");
-            field.TextChanged+=(s,e)=>{
-                int index=int.TryParse(field.Text,NumberStyles.None,CultureInfo.InvariantCulture,out requested)?Array.IndexOf(values,requested):-1;
-                tip.Visibility=index<0?Visibility.Visible:Visibility.Collapsed;
-                if(index<0) tip.Text="请选择有效档位，例如 "+values.OrderBy(v=>Math.Abs(v-requested)).First()+" DPI。";
-                apply.IsEnabled=index>=0 && requested!=dpi.Current;
-                if(index>=0){updating=true;slide.Value=index;updating=false;}
-            };
-            slide.ValueChanged+=(s,e)=>{
-                if(!updating) field.Text=values[(int)Math.Round(slide.Value)].ToString();
-            };
-            Func<Task> commit=async ()=>{
-                if(!apply.IsEnabled || r!=Selected || busy) return;
-                int goal=requested;
-                await ChangeAsync("正在设置临时 DPI…",()=>"当前 "+Devices.SetDpi(r,d,goal)+" DPI。");
-            };
-            apply.Click+=async(s,e)=>await commit();
-            field.KeyDown+=async(s,e)=>{ if(e.Key==Key.Enter){e.Handled=true;await commit();} };
         }
     }
 }
